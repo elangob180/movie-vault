@@ -67,7 +67,7 @@ const REMOTE_BLOCKED_PREFIXES = [
 ];
 
 export function remoteGuardMiddleware(req, res, next) {
-  if (isLocalRequest(req)) return next();
+  if (process.env.CLOUD_MODE === 'true' || isLocalRequest(req)) return next();
 
   const p = req.path || '';
   if (!remoteState.enabled) {

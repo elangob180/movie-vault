@@ -5513,6 +5513,9 @@ registerRemoteRoutes(app, { getDb: () => db, port: PORT });
 registerWatchPartyRoutes(app, { port: PORT });
 
 app.get('/', (req, res) => {
+  if (process.env.CLOUD_MODE === 'true') {
+    return res.json({ ok: true, service: 'CineVault Media Studio API', status: 'online' });
+  }
   res.redirect('http://127.0.0.1:8080');
 });
 

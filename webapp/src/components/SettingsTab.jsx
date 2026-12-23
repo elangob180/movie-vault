@@ -270,6 +270,40 @@ export function SettingsTab({ apiBase, themePrefs, onChangeTheme, onToast, onOpe
 
       {/* Shortcuts, Cache & Backup */}
       <div className="card">
+        <div className="card-title">☁️ Backend API Server URL (Cloud / Local)</div>
+        <div className="card-subtitle" style={{ marginBottom: '0.6rem' }}>
+          Point this frontend to your Render/Railway backend URL when hosted on GitHub Pages, or leave blank for local <code>http://127.0.0.1:3001</code>.
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <input
+            type="url"
+            defaultValue={localStorage.getItem('cinevault_api_url') || apiBase}
+            id="cv-api-url-input"
+            placeholder="https://cinevault-backend.onrender.com"
+            style={{ flex: 1, minWidth: 240, padding: '0.45rem 0.75rem', borderRadius: 8, background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+          />
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              const val = (document.getElementById('cv-api-url-input')?.value || '').trim().replace(/\/+$/, '');
+              if (val) localStorage.setItem('cinevault_api_url', val);
+              else localStorage.removeItem('cinevault_api_url');
+              onToast?.('Backend API URL saved — reloading…', 'success');
+              setTimeout(() => window.location.reload(), 600);
+            }}
+          >💾 Save &amp; Reload</button>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              localStorage.removeItem('cinevault_api_url');
+              onToast?.('Reset to default API URL — reloading…', 'info');
+              setTimeout(() => window.location.reload(), 600);
+            }}
+          >↩ Reset Default</button>
+        </div>
+      </div>
+
+      <div className="card">
         <div className="card-title">💾 Backup, Cache &amp; Shortcuts</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center' }}>
           <button className="btn btn-primary btn-sm" onClick={handleExportBackup}>📥 Export Full Backup (JSON)</button>

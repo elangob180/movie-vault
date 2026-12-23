@@ -15,7 +15,11 @@ import { StudioAdvancedPanel } from './components/StudioAdvancedPanel.jsx';
 import { DashboardAnalytics } from './components/DashboardAnalytics.jsx';
 import { LibraryToolsPanel } from './components/LibraryToolsPanel.jsx';
 
-const API = 'http://127.0.0.1:3001';
+const API = (
+  (typeof localStorage !== 'undefined' && localStorage.getItem('cinevault_api_url')) ||
+  import.meta.env.VITE_API_URL ||
+  'http://127.0.0.1:3001'
+).replace(/\/+$/, '');
 const CURRENT_YEAR = new Date().getFullYear();
 
 function getDynamicYearRange(minYear = 2012, includeOld = false) {

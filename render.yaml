@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: cinevault-backend
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm install
+    startCommand: node --max-old-space-size=2048 index.js
+    healthCheckPath: /api/files
+    envVars:
+      - key: CLOUD_MODE
+        value: "true"
+      - key: NODE_ENV
+        value: production
