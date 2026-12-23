@@ -1,0 +1,16 @@
+{
+  "name": "movie-workspace",
+  "private": true,
+  "scripts": {
+    "start": "concurrently -k -n backend,webapp -c green,blue \"npm run start:server\" \"npm run start:webapp\"",
+    "dev": "npm start",
+    "start:server": "npm --prefix server start",
+    "start:webapp": "npm --prefix webapp run dev",
+    "test": "node server/tests/smoke.test.js",
+    "install:all": "npm --prefix server install && npm --prefix webapp install",
+    "postinstall": "npm run install:all"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

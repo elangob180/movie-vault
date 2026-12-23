@@ -1,0 +1,37 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Server: Debug Backend",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "$env:VSCODE_DEBUG='true'; npm start",
+            "cwd": "${workspaceFolder}/server",
+            "preLaunchTask": "Run Webapp",
+            "serverReadyAction": {
+                "pattern": "Media Studio API running on http://localhost:([0-9]+)",
+                "uriFormat": "http://127.0.0.1:%s",
+                "action": "openExternally"
+            }
+        },
+        {
+            "name": "Webapp: Debug Frontend (Chrome)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://127.0.0.1:8080",
+            "webRoot": "${workspaceFolder}/webapp",
+            "userDataDir": true,
+            "timeout": 30000,
+            "preLaunchTask": "Run Webapp"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Full Stack: Debug All",
+            "configurations": [
+                "Server: Debug Backend",
+                "Webapp: Debug Frontend (Chrome)"
+            ]
+        }
+    ]
+}

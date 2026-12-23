@@ -1,0 +1,73 @@
+{
+  "sources": [
+    {
+      "id": "isaidub",
+      "name": "IsaiDub",
+      "description": "Tamil Dubbed Hollywood & International Movies",
+      "badgeColor": "#f59e0b",
+      "baseUrl": "https://isaidub.com.in",
+      "fallbackUrls": [
+        "https://isaidub.co",
+        "https://www.moviesda.meme",
+        "https://isaiidub.com/"
+      ],
+      "searchKeyword": "isaidub tamil dubbed movies",
+      "status": "online",
+      "latency": "3295ms",
+      "statusCode": 200,
+      "pageTitle": "isaiDub.com | isaiDub Tamil Dubbed Movies Download - isaimini",
+      "error": null
+    },
+    {
+      "id": "isaimini",
+      "name": "Isaimini / Moviesda",
+      "description": "Tamil & Telugu Original Releases",
+      "badgeColor": "#7c6af7",
+      "baseUrl": "https://www.moviesda.space",
+      "fallbackUrls": [
+        "https://www.isaimini18.info",
+        "https://isaimini.vip",
+        "https://isaimini.co"
+      ],
+      "searchKeyword": "isaimini moviesda tamil movies",
+      "status": "online",
+      "latency": "534ms",
+      "statusCode": 200,
+      "pageTitle": "Moviesda Tamil Movies Download, Moviesda 2026 1080p Movies Download",
+      "error": null
+    },
+    {
+      "id": "moviesdada",
+      "name": "MoviesDada",
+      "description": "Malayalam, Bollywood & Regional Cinema",
+      "badgeColor": "#10b981",
+      "baseUrl": "https://moviesdada.com",
+      "fallbackUrls": [
+        "https://moviesdesi.com"
+      ],
+      "searchKeyword": "moviesdada malayalam movies",
+      "status": "online",
+      "latency": "801ms",
+      "statusCode": 200,
+      "pageTitle": "Moviesda 2026 Tamil Movies Download in HD",
+      "error": null
+    },
+    {
+      "id": "tamilyogi",
+      "name": "TamilYogi",
+      "description": "HD Tamil Cinema Streams & Downloads",
+      "badgeColor": "#ec4899",
+      "baseUrl": "https://tamilyogi.dev",
+      "fallbackUrls": [
+        "https://tamilyogi.cc",
+        "https://tamilyogi.to"
+      ],
+      "searchKeyword": "tamilyogi latest tamil movies",
+      "status": "online",
+      "latency": "839ms",
+      "statusCode": 200,
+      "pageTitle": "TamilYogi - Latest 2026 Tamil Movies",
+      "error": null
+    }
+  ]
+}
