@@ -4,10 +4,12 @@ services:
     runtime: node
     rootDir: server
     plan: free
-    buildCommand: npm install
-    startCommand: node --max-old-space-size=2048 index.js
+    buildCommand: npm install --no-audit --no-fund --omit=optional
+    startCommand: node --max-old-space-size=400 index.js
     healthCheckPath: /api/files
     envVars:
+      - key: NODE_VERSION
+        value: "20.18.1"
       - key: CLOUD_MODE
         value: "true"
       - key: NODE_ENV
