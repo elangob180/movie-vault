@@ -3054,7 +3054,7 @@ export default function App() {
         }
       }
       if (d.type === 'schedule_update') { fetchScheduledDownloads(); }
-      if (d.type === 'download_paused' || d.type === 'download_error') { fetchFiles(); fetchDownloadStatus(); fetchScheduledDownloads(); }
+      if (d.type === 'download_paused' || d.type === 'download_error') { setDownloading(false); fetchFiles(); fetchDownloadStatus(); fetchScheduledDownloads(); }
     };
     return () => es.close();
   }, []);

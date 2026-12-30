@@ -87,6 +87,11 @@ function isCookieRequiredError(error, extraLines = []) {
     'private video',
     'login required',
     'please sign in',
+    'empty media response',
+    'instagram sent an empty',
+    'cookies-from-browser',
+    'requested content is not available',
+    'use --cookies',
   ].some(fragment => text.includes(fragment));
 }
 
@@ -1220,12 +1225,17 @@ async function startManagedDownload(url, { resume = false, item = null, download
 
   const chromeProfile = `${process.env.LOCALAPPDATA}\\Google\\Chrome\\User Data`;
   const edgeProfile = `${process.env.LOCALAPPDATA}\\Microsoft\\Edge\\User Data`;
+  const braveProfile = `${process.env.LOCALAPPDATA}\\BraveSoftware\\Brave-Browser\\User Data`;
+  const cookiesFilePath = path.join(process.cwd(), 'cookies.txt');
+  const hasCookiesFile = fs.existsSync(cookiesFilePath);
   const browserOptions = resolvedSiteTarget
-    ? [{ name: 'direct', cookieStr: null }]
+    ? [{ name: 'direct', cookieStr: null, cookiesFile: null }]
     : [
-        { name: 'none', cookieStr: null },
-        { name: 'chrome', cookieStr: `chrome:${chromeProfile}` },
-        { name: 'edge', cookieStr: `edge:${edgeProfile}` },
+        { name: 'none', cookieStr: null, cookiesFile: null },
+        ...(hasCookiesFile ? [{ name: 'cookies.txt', cookieStr: null, cookiesFile: cookiesFilePath }] : []),
+        ...(fs.existsSync(braveProfile) ? [{ name: 'brave', cookieStr: `brave:${braveProfile}`, cookiesFile: null }] : []),
+        ...(fs.existsSync(chromeProfile) ? [{ name: 'chrome', cookieStr: `chrome:${chromeProfile}`, cookiesFile: null }] : []),
+        ...(fs.existsSync(edgeProfile) ? [{ name: 'edge', cookieStr: `edge:${edgeProfile}`, cookiesFile: null }] : []),
       ];
 
 // Turbo 8-Connection Parallel HTTP Range Downloader (IDM-style full-bandwidth saturation)
@@ -1395,15 +1405,16 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
       }
 
       const isYouTubeTarget = /(?:youtube\.com|youtu\.be)/i.test(downloadUrl);
+      const isSocialTarget = /(?:instagram\.com|tiktok\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|threads\.net)/i.test(downloadUrl);
       for (const browser of browserOptions) {
         const opts = {
           output: outputString,
           yesPlaylist: true,
           ffmpegLocation: ffmpegStatic,
           noWarnings: true,
-          retries: 5,
-          fragmentRetries: 5,
-          concurrentFragments: isYouTubeTarget ? 4 : 16,
+          retries: 3,
+          fragmentRetries: 3,
+          concurrentFragments: (isYouTubeTarget || isSocialTarget) ? 4 : 16,
           forceIpv4: true,
           socketTimeout: 20,
           newline: true,
@@ -1418,6 +1429,9 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
           opts.jsRuntimes = `node:${process.execPath}`;
           opts.ignoreErrors = true;
           opts.sleepRequests = 1;
+        } else if (isSocialTarget) {
+          // Let yt-dlp use its native Instagram/TikTok/Facebook/X client headers (custom UA stalls extractors)
+          opts.noCheckCertificates = true;
         } else {
           opts.httpChunkSize = '16M';
           opts.addHeader = [
@@ -1438,7 +1452,8 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
           opts.mergeOutputFormat = 'mp4';
         }
 
-        if (browser.cookieStr) opts.cookiesFromBrowser = browser.cookieStr;
+        if (browser.cookiesFile) opts.cookies = browser.cookiesFile;
+        else if (browser.cookieStr) opts.cookiesFromBrowser = browser.cookieStr;
 
         updateDownloadState({
           status: 'downloading',
@@ -1451,9 +1466,12 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
           ? { title: item?.name || resolvedSiteTarget.title || 'Unknown', thumbnail: resolvedSiteTarget.thumbnail || '' }
           : null;
 
-        if (!resolvedSiteTarget && !isYouTubeTarget) {
+        if (!resolvedSiteTarget && !isYouTubeTarget && !isSocialTarget) {
           try {
-            metadata = await youtubedl(downloadUrl, { dumpSingleJson: true, ...opts });
+            metadata = await Promise.race([
+              youtubedl(downloadUrl, { dumpSingleJson: true, ...opts }),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Metadata fetch timed out')), 12000)),
+            ]);
             if (metadata?.filesize && !currentDownload.totalBytes) {
               updateDownloadState({
                 totalBytes: metadata.filesize,
@@ -1604,7 +1622,10 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
         }
       }
 
-      throw new Error('No working download method succeeded for this URL.');
+      const extraHint = /(?:instagram\.com|threads\.net)/i.test(downloadUrl)
+        ? ' Instagram blocked anonymous access for this Reel. Log in via browser (close Brave/Chrome briefly so cookies unlock) or place a Netscape cookies.txt at server/cookies.txt.'
+        : '';
+      throw new Error(`No working download method succeeded for this URL.${extraHint}`);
     } catch (err) {
       updateDownloadState({
         status: 'error',
@@ -2208,6 +2229,15 @@ app.post('/api/inspect-media', async (req, res) => {
       return res.json({
         success: true,
         mode: 'selection',
+        page: buildDirectSelectionPage(url),
+      });
+    }
+
+    // Fast path for social video platforms (Instagram, TikTok, Facebook, X/Twitter, Threads)
+    if (/(?:instagram\.com|tiktok\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|threads\.net)/i.test(url)) {
+      return res.json({
+        success: true,
+        mode: 'direct',
         page: buildDirectSelectionPage(url),
       });
     }
