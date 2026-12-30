@@ -437,7 +437,8 @@ function sortQualityGroups(groups = []) {
 async function inspectIsaiminiPage(url) {
   if (!isIsaiCatalogUrl(url)) return null;
 
-  const html = await fetchHtmlPage(url);
+  const fetched = await fetchHtmlPage(url);
+  const html = typeof fetched === 'string' ? fetched : (fetched?.html || '');
   const $ = cheerio.load(html);
   const pathname = new URL(url).pathname.toLowerCase();
 
@@ -2198,7 +2199,11 @@ async function inspectAndAutoResolveFolders(url, depth = 0, visited = new Set())
               resolvedItems.push({
                 ...subItem,
                 name,
-                quality: group.quality !== 'Options' ? group.quality : (subGroup.quality !== 'Options' ? subGroup.quality : item.name)
+                quality: group.quality !== 'Options'
+                  ? group.quality
+                  : (subGroup.quality !== 'Options'
+                    ? subGroup.quality
+                    : (normalizeQualityLabel(item.name) || item.name))
               });
             }
           }
