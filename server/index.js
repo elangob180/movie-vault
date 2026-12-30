@@ -1032,12 +1032,12 @@ async function startMagnetDownload(magnetUrl, { item = null } = {}) {
   const wtSpeedLimit = parseSpeedLimitBytes(downloadRuntimeSettings.speedLimit);
   const isCloudEnv = process.env.CLOUD_MODE === 'true' || Boolean(process.env.RENDER);
   torrentClient = new WTClass({
-    maxConns: isCloudEnv ? 60 : 200,
+    maxConns: isCloudEnv ? 60 : 500,
     dht: true,
     lsd: !isCloudEnv,
     webSeeds: true,
-    uploadLimit: 256 * 1024,
-    ...(wtSpeedLimit > 0 ? { downloadLimit: wtSpeedLimit } : {}),
+    uploadLimit: isCloudEnv ? 256 * 1024 : -1,
+    ...(wtSpeedLimit > 0 ? { downloadLimit: wtSpeedLimit } : { downloadLimit: -1 }),
   });
 
   return new Promise((resolve, reject) => {
@@ -1078,7 +1078,12 @@ async function startMagnetDownload(magnetUrl, { item = null } = {}) {
           if (zeroPeerTicks % 10 === 0) {
             try { torrent.discovery?.tracker?.update?.(); } catch {}
             try { torrent.resume(); } catch {}
-            broadcastProgress({ type: 'download_progress', message: `[torrent] ${torrent.numPeers} peers — re-announcing trackers...` });
+            broadcastProgress({
+              type: 'download_progress',
+              message: isCloudEnv && zeroPeerTicks >= 15
+                ? '[torrent] 0 peers on Render Cloud (P2P ports blocked by cloud host) — use "Open Magnet on PC" for full speed.'
+                : `[torrent] ${torrent.numPeers} peers — re-announcing trackers...`,
+            });
           }
         } else {
           zeroPeerTicks = 0;
@@ -1098,7 +1103,9 @@ async function startMagnetDownload(magnetUrl, { item = null } = {}) {
           downloadedLabel: formatBytes(downloaded),
           speedLabel,
           etaLabel,
-          message: `${percent}% — ${formatBytes(downloaded)} of ${formatBytes(torrent.length)} at ${speedLabel} (${torrent.numPeers} peers) · ETA ${etaLabel}`,
+          message: (isCloudEnv && torrent.numPeers === 0 && zeroPeerTicks >= 15)
+            ? `0 peers on Cloud Server (P2P blocked) — click "Open Magnet on PC" for full speed`
+            : `${percent}% — ${formatBytes(downloaded)} of ${formatBytes(torrent.length)} at ${speedLabel} (${torrent.numPeers} peers) · ETA ${etaLabel}`,
         });
         broadcastProgress({ type: 'download_progress_pct', percent, message: `[torrent] ${percent}% (${torrent.numPeers} peers · ${speedLabel})` });
       }, 1500);

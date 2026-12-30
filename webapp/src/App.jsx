@@ -4124,6 +4124,11 @@ export default function App() {
                         </div>
                         <ProgressBar percent={Math.max(0, Math.min(100, activePercent || 0))} />
                         <div className="download-actions-row" style={{ marginTop: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {/^magnet:/i.test(String(activeDownload.sourceUrl || '')) && (
+                            <a href={activeDownload.sourceUrl} className="btn btn-primary" title="Open magnet directly on your PC for full internet speed">
+                              🧲 Open Magnet on PC (Full Speed)
+                            </a>
+                          )}
                           {activeDownload.canStop && <button className="btn btn-ghost" onClick={handleStopDownload}>⏹ Stop</button>}
                           {activeDownload.canResume && <button className="btn btn-primary" onClick={handleResumeDownload}>▶ Resume</button>}
                           {!cancelConfirm
