@@ -1002,6 +1002,13 @@ function destroyTorrentClient() {
 }
 
 const FAST_TORRENT_TRACKERS = [
+  'http://tracker.opentrackr.org:1337/announce',
+  'https://tracker.tamersunion.org:443/announce',
+  'http://tracker.bt4g.com:2095/announce',
+  'http://tracker.renfei.net:8080/announce',
+  'http://ipv4.rer.lol:2710/announce',
+  'http://tracker.vanitycore.co:6969/announce',
+  'http://tracker.sbsub.com:2710/announce',
   'udp://tracker.opentrackr.org:1337/announce',
   'udp://open.tracker.cl:1337/announce',
   'udp://open.demonii.com:1337/announce',
@@ -1023,12 +1030,13 @@ async function startMagnetDownload(magnetUrl, { item = null } = {}) {
 
   destroyTorrentClient();
   const wtSpeedLimit = parseSpeedLimitBytes(downloadRuntimeSettings.speedLimit);
+  const isCloudEnv = process.env.CLOUD_MODE === 'true' || Boolean(process.env.RENDER);
   torrentClient = new WTClass({
-    maxConns: 200,
+    maxConns: isCloudEnv ? 60 : 200,
     dht: true,
-    lsd: true,
+    lsd: !isCloudEnv,
     webSeeds: true,
-    uploadLimit: 50 * 1024,
+    uploadLimit: 256 * 1024,
     ...(wtSpeedLimit > 0 ? { downloadLimit: wtSpeedLimit } : {}),
   });
 
@@ -1056,13 +1064,24 @@ async function startMagnetDownload(magnetUrl, { item = null } = {}) {
       });
       broadcastProgress({ type: 'download_progress', message: `Torrent added: ${torrentName} — ${torrent.files.length} file(s), ${formatBytes(torrent.length)}` });
 
-      // Progress ticker
+      // Progress ticker + auto re-announce when 0 peers
+      let zeroPeerTicks = 0;
       const progressInterval = setInterval(() => {
         if (!currentDownload || currentDownload.stopRequested) {
           clearInterval(progressInterval);
           torrent.destroy();
           destroyTorrentClient();
           return;
+        }
+        if (torrent.numPeers === 0 || torrent.downloadSpeed === 0) {
+          zeroPeerTicks += 1;
+          if (zeroPeerTicks % 10 === 0) {
+            try { torrent.discovery?.tracker?.update?.(); } catch {}
+            try { torrent.resume(); } catch {}
+            broadcastProgress({ type: 'download_progress', message: `[torrent] ${torrent.numPeers} peers — re-announcing trackers...` });
+          }
+        } else {
+          zeroPeerTicks = 0;
         }
         const percent = Math.round(torrent.progress * 100 * 10) / 10;
         const downloaded = torrent.downloaded;
@@ -1084,10 +1103,13 @@ async function startMagnetDownload(magnetUrl, { item = null } = {}) {
         broadcastProgress({ type: 'download_progress_pct', percent, message: `[torrent] ${percent}% (${torrent.numPeers} peers · ${speedLabel})` });
       }, 1500);
 
-      torrent.on('done', () => {
+      torrent.on('done', async () => {
         clearInterval(progressInterval);
         const firstFile = torrent.files[0];
         const filePath = firstFile ? path.join(ROOT_DIR, firstFile.path) : ROOT_DIR;
+        if (currentDownload?.downloadMode === 'video_no_audio' && firstFile && fs.existsSync(filePath)) {
+          try { await stripAudioInPlace(filePath); } catch (e) { console.error('torrent stripAudioInPlace error:', e.message); }
+        }
         updateDownloadState({
           status: 'completed',
           percent: 100,
