@@ -2585,6 +2585,7 @@ export default function App() {
   const [selectedQuality, setSelectedQuality] = useState('');
   const [selectedItemIds, setSelectedItemIds] = useState([]);
   const logsRef = useRef(null);
+  const autoSavedDownloadIdRef = useRef(null);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [activePlayFile, setActivePlayFile] = useState('');
   const [history, setHistory] = useState([]);
@@ -3041,6 +3042,16 @@ export default function App() {
         const next = d.download || null;
         setDownloadState(next); setDownloading(isBusyStatus(next?.status)); setDownloadProgress(next?.percent || 0);
         if (['completed', 'paused', 'error'].includes(next?.status)) { fetchFiles(); fetchHistory(); }
+        const dlPath = next?.filePath || next?.outputPath;
+        if (next?.status === 'completed' && next?.id && dlPath && autoSavedDownloadIdRef.current !== next.id) {
+          autoSavedDownloadIdRef.current = next.id;
+          const a = document.createElement('a');
+          a.href = getBrowserDownloadUrl(dlPath);
+          a.download = next.fileName || '';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
         return;
       }
       if (d.type !== 'connected') {
@@ -3824,6 +3835,7 @@ export default function App() {
                       <label style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Format</label>
                       <select value={downloadMode} onChange={e => setDownloadMode(e.target.value)} style={{ padding: '0.7rem 1rem', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', color: 'var(--text)', fontFamily: 'inherit', fontSize: '0.88rem', outline: 'none' }}>
                         <option value="video">🎬 Video (MP4)</option>
+                        <option value="video_no_audio">🔇 Video (No Audio)</option>
                         <option value="audio">🎵 Audio (MP3)</option>
                       </select>
                     </div>

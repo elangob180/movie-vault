@@ -1117,6 +1117,24 @@ async function startMagnetDownload(magnetUrl, { item = null } = {}) {
   });
 }
 
+async function stripAudioInPlace(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return filePath;
+  const ext = path.extname(filePath) || '.mp4';
+  const tmpOut = filePath.replace(/\.[^.]+$/, '') + '.noaudio' + ext;
+  await new Promise((resolve, reject) => {
+    ffmpeg(filePath)
+      .outputOptions(['-c:v copy', '-an'])
+      .on('end', resolve)
+      .on('error', reject)
+      .save(tmpOut);
+  });
+  if (fs.existsSync(tmpOut)) {
+    fs.unlinkSync(filePath);
+    fs.renameSync(tmpOut, filePath);
+  }
+  return filePath;
+}
+
 async function startManagedDownload(url, { resume = false, item = null, downloadMode = 'video' } = {}) {
   if (currentDownload?.status === 'downloading') {
     throw new Error('A download is already running.');
@@ -1384,6 +1402,9 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
     closeFdSafe();
     if (currentDownload?.stopRequested) return true;
     fs.renameSync(partPath, finalPath);
+    if (currentDownload?.downloadMode === 'video_no_audio') {
+      try { await stripAudioInPlace(finalPath); } catch (e) { console.error('stripAudioInPlace error:', e.message); }
+    }
     updateDownloadState({
       status: 'completed',
       percent: 100,
@@ -1458,6 +1479,9 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
           opts.extractAudio = true;
           opts.audioFormat = 'mp3';
           opts.audioQuality = '0';
+        } else if (currentDownload.downloadMode === 'video_no_audio') {
+          opts.format = 'bv*[vcodec^=avc1][ext=mp4]/best[ext=mp4]/bv*/b';
+          opts.mergeOutputFormat = 'mp4';
         } else if (resolvedSiteTarget || isDirectDownloadLikeUrl(downloadUrl)) {
           opts.format = 'best';
         } else {
@@ -1538,6 +1562,9 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
           }
 
           const finalPath = currentDownload.outputPath || currentDownload.filePath;
+          if (currentDownload.downloadMode === 'video_no_audio' && finalPath) {
+            try { await stripAudioInPlace(finalPath); } catch (e) { console.error('stripAudioInPlace error:', e.message); }
+          }
           const completedQueueItem = currentDownload.selectedItem
             ? {
                 ...currentDownload.selectedItem,
