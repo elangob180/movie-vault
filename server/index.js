@@ -4776,7 +4776,8 @@ app.get('/api/direct-browser-download', async (req, res) => {
   try {
     let targetUrl = rawUrl;
     let referer = '';
-    if (!isDirectDownloadLikeUrl(rawUrl) && !isYouTubeUrl(rawUrl) && !/(instagram\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|tiktok\.com)/i.test(rawUrl)) {
+    const isYt = /(?:youtube\.com|youtu\.be)/i.test(rawUrl);
+    if (!isDirectDownloadLikeUrl(rawUrl) && !isYt && !/(instagram\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|tiktok\.com)/i.test(rawUrl)) {
       try {
         const resolved = await resolveIsaiminiDownload(rawUrl);
         if (resolved?.downloadUrl) {
