@@ -4684,6 +4684,20 @@ app.get('/api/files', (req, res) => {
   res.json({ success: true, files: getFilesRecursive(ROOT_DIR) });
 });
 
+app.get('/api/download-file', (req, res) => {
+  const reqPath = String(req.query.path || '').trim();
+  if (!reqPath) return res.status(400).json({ error: 'Missing path parameter' });
+  const resolved = path.resolve(reqPath);
+  const rel = path.relative(ROOT_DIR, resolved);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
+  if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+    return res.status(404).json({ error: 'File not found' });
+  }
+  return res.download(resolved, path.basename(resolved));
+});
+
 app.get('/api/history', async (req, res) => {
   if (!db) return res.status(500).json({ error: 'DB not ready' });
   const rows = await db.all('SELECT * FROM video_links ORDER BY created_at DESC LIMIT 50');

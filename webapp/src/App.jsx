@@ -20,6 +20,7 @@ const API = (
   import.meta.env.VITE_API_URL ||
   'http://127.0.0.1:3001'
 ).replace(/\/+$/, '');
+const getBrowserDownloadUrl = (filePath) => `${API}/api/download-file?path=${encodeURIComponent(filePath || '')}`;
 const CURRENT_YEAR = new Date().getFullYear();
 
 function getDynamicYearRange(minYear = 2012, includeOld = false) {
@@ -2140,6 +2141,7 @@ function DownloadAwareFileRow({ file, onDelete, onStudio, onPlay, activeDownload
           {file.type === 'file' && (
             <>
               <button className="btn btn-success btn-sm" onClick={() => onPlay(file.path)}>▶ Play</button>
+              <a href={getBrowserDownloadUrl(file.path)} download={file.name} className="btn btn-ghost btn-sm" title="Save to your device">⬇ Save</a>
               <button className="btn btn-primary btn-sm" onClick={() => onStudio(file.path)}>✂️ Studio</button>
               {isTrackedDownload && activeDownload?.canStop && <button className="btn btn-ghost btn-sm" onClick={onStopDownload}>⏹</button>}
               {isTrackedDownload && activeDownload?.canResume && <button className="btn btn-primary btn-sm" onClick={onResumeDownload}>▶ Resume</button>}
@@ -4086,6 +4088,15 @@ export default function App() {
                         </div>
                         <ProgressBar percent={Math.max(0, Math.min(100, activePercent || 0))} />
                         <div className="download-actions-row" style={{ marginTop: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {activeDownload.status === 'completed' && (activeDownload.filePath || activeDownload.outputPath) && (
+                            <a
+                              href={getBrowserDownloadUrl(activeDownload.filePath || activeDownload.outputPath)}
+                              download={activeDownload.fileName || undefined}
+                              className="btn btn-primary"
+                            >
+                              ⬇ Save to Device
+                            </a>
+                          )}
                           {activeDownload.canStop && <button className="btn btn-ghost" onClick={handleStopDownload}>⏹ Stop</button>}
                           {activeDownload.canResume && <button className="btn btn-primary" onClick={handleResumeDownload}>▶ Resume</button>}
                           {!cancelConfirm
