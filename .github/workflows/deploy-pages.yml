@@ -36,7 +36,7 @@ jobs:
         working-directory: webapp
         env:
           VITE_BASE_PATH: /movie-vault/
-          VITE_API_URL: ${{ vars.VITE_API_URL || 'http://127.0.0.1:3001' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://cinevault-backend-ljd8.onrender.com' }}
         run: npm run build
 
       - name: Upload Pages artifact
