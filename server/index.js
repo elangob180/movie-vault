@@ -143,7 +143,7 @@ function toAbsoluteUrl(baseUrl, candidate) {
 }
 
 const ISAI_CATALOG_HOST_FRAGMENTS = ['isaimini', 'isaidub', 'moviesda', 'moviesdada', 'moviesdesi', 'tamilyogi', 'tamilrockers'];
-const ISAI_RESOLVER_HOST_FRAGMENTS = [...ISAI_CATALOG_HOST_FRAGMENTS, 'dubpage', 'dubmv', 'vidfiles', 'minochinos', 'calistanize', 'callistanise', 'callistan', 'calistan'];
+const ISAI_RESOLVER_HOST_FRAGMENTS = [...ISAI_CATALOG_HOST_FRAGMENTS, 'dubpage', 'dubmv', 'vidfiles', 'minochinos', 'calistanize', 'callistanise', 'callistan', 'calistan', 'kollyview', 'kollydown', 'tamildownload', 'tamilview'];
 const ISAI_SERVER_DOWNLOAD_PATH_RE = /\/download\/\d+(?:\/server[_-]?\d+)?\/?$/i;
 
 function getParsedUrl(value) {
@@ -213,8 +213,22 @@ function isIsaiSelectionUrl(value) {
   const pathParts = pathname.split('/').filter(Boolean);
   if (pathParts.length === 0) return false; // Exclude root home links
 
-  // Exclude top-level menus and index filters (e.g. /tamil-movies/ or /trending/)
-  if (pathParts.length <= 1 && !pathname.includes('download.php')) {
+  // Exclude A-Z index, pagination, genre/year/category filter links (e.g. /tamil-movies/a/, /page/2/)
+  if (/^\/(?:tamil-movies|hindi-movies|telugu-movies|malayalam-movies|english-movies|dubbed-movies|web-series|category|genre|tag|year|page|a-z)\/[a-z0-9\-]{1,12}\/?$/i.test(pathname)) {
+    return false;
+  }
+  if (/\/page\/\d+\/?$/i.test(pathname)) {
+    return false;
+  }
+
+  // Exclude top-level menu slugs, but allow movie/quality folder slugs (e.g. /king-hq-predvd-movie/)
+  const topMenuSlugs = new Set([
+    'tamil-movies', 'tamil-dubbed-movies', 'hollywood-movies', 'hindi-movies',
+    'telugu-movies', 'malayalam-movies', 'web-series', 'anime', 'trending',
+    'latest', 'updates', 'collections', 'genres', 'years', 'search', 'login', 'register',
+    'category', 'a-z', 'dubbed-movies', 'english-movies'
+  ]);
+  if (pathParts.length === 1 && !pathname.includes('download.php') && topMenuSlugs.has(pathParts[0])) {
     return false;
   }
 
@@ -247,6 +261,7 @@ function scoreIsaiminiLink(candidate) {
 
   if (/\/download\/\d+\/server[_-]?\d+/i.test(candidate.url)) score += 2000;
   else if (haystack.includes('/download/file/')) score += 1600;
+  else if (haystack.includes('/open/file/')) score += 1500;
   else if (haystack.includes('/download/view/')) score += 1400;
   else if (haystack.includes('/download/page/')) score += 1200;
   else if (haystack.includes('/download.php')) score += 1800;
@@ -403,7 +418,7 @@ function buildIsaiSelectionItems($, baseUrl, sourceUrl, fallbackQuality = 'Optio
     const href = String($(element).attr('href') || '').trim();
     if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
     const anchorText = cleanText($(element).text());
-    if (/^(sms|facebook|twitter|whatsapp|telegram(?:\s+update\s+page)?|share|home|isai(?:dub|mini)\s+home|contact\s+us|dmca(?:\s+policy)?)$/i.test(anchorText)) return;
+    if (/^(sms|facebook|twitter|whatsapp|telegram(?:\s+update\s+page)?|share|home|isai(?:dub|mini)\s+home|moviesda\s+home|contact\s+us|dmca(?:\s+policy)?|next|prev|previous|first|last|«|»|‹|›|[A-Z]|0-9|\d{1,3})$/i.test(anchorText)) return;
     const fileUrl = toAbsoluteUrl(baseUrl, href);
     if (!fileUrl || seen.has(fileUrl) || !isIsaiSelectionUrl(fileUrl)) return;
 
@@ -413,7 +428,7 @@ function buildIsaiSelectionItems($, baseUrl, sourceUrl, fallbackQuality = 'Optio
 
     const sizeInfo = extractSizeInfoFromText(rowText);
     const hits = extractHitsFromText(rowText);
-    const isDownloadEndpoint = /\/download\/(?:page|view|file|\d+)/i.test(fileUrl) || /download server/i.test(label);
+    const isDownloadEndpoint = /\/download\/(?:page|view|file|\d+|[a-z0-9\-]{5,})/i.test(fileUrl) || /download server/i.test(label);
     const isFolder = !isDirectDownloadLikeUrl(fileUrl) && !isDownloadEndpoint && !sizeInfo.sizeLabel;
 
     seen.add(fileUrl);
@@ -482,7 +497,7 @@ async function inspectIsaiminiPage(url) {
 
     const href = String($element.attr('href') || '').trim();
     if (!href || href.startsWith('#') || href.startsWith('javascript:')) continue;
-    if (/^(sms|facebook|twitter|whatsapp|telegram(?:\s+update\s+page)?|share|home|isai(?:dub|mini)\s+home|contact\s+us|dmca(?:\s+policy)?)$/i.test(text)) continue;
+    if (/^(sms|facebook|twitter|whatsapp|telegram(?:\s+update\s+page)?|share|home|isai(?:dub|mini)\s+home|moviesda\s+home|contact\s+us|dmca(?:\s+policy)?|next|prev|previous|first|last|«|»|‹|›|[A-Z]|0-9|\d{1,3})$/i.test(text)) continue;
     const fileUrl = toAbsoluteUrl(url, href);
     if (!fileUrl || !isIsaiSelectionUrl(fileUrl)) continue;
 
@@ -495,7 +510,8 @@ async function inspectIsaiminiPage(url) {
     if (!group || !label) continue;
     if (group.items.some(item => item.fileUrl === fileUrl)) continue;
 
-    const isFolder = !isDirectDownloadLikeUrl(fileUrl) && !/download server/i.test(label) && !sizeInfo.sizeLabel;
+    const isDownloadEndpoint = /\/download\/(?:page|view|file|\d+|[a-z0-9\-]{5,})/i.test(fileUrl) || /download server/i.test(label);
+    const isFolder = !isDirectDownloadLikeUrl(fileUrl) && !isDownloadEndpoint && !sizeInfo.sizeLabel;
 
     group.items.push({
       id: fileUrl,
