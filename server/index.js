@@ -2203,14 +2203,19 @@ async function inspectAndAutoResolveFolders(url, depth = 0, visited = new Set())
                 name = `${item.name} - ${name}`;
               }
 
+              const isGenericGroup = (q) => !q || q === 'Options' || q === 'Titles';
+              const resolvedQuality = /sample/i.test(name)
+                ? 'Sample'
+                : (!isGenericGroup(group.quality)
+                  ? group.quality
+                  : (!isGenericGroup(subGroup.quality)
+                    ? subGroup.quality
+                    : (normalizeQualityLabel(item.name) || item.name)));
+
               resolvedItems.push({
                 ...subItem,
                 name,
-                quality: group.quality !== 'Options'
-                  ? group.quality
-                  : (subGroup.quality !== 'Options'
-                    ? subGroup.quality
-                    : (normalizeQualityLabel(item.name) || item.name))
+                quality: resolvedQuality
               });
             }
           }
