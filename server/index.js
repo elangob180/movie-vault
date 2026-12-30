@@ -15,8 +15,6 @@ import fs from 'fs';
 import path from 'path';
 import youtubedl from 'youtube-dl-exec';
 import ffmpeg from 'fluent-ffmpeg';
-import ffmpegStatic from 'ffmpeg-static';
-import ffprobeInstaller from '@ffprobe-installer/ffprobe';
 import { initializeDb } from './db.js';
 import { registerUserDataRoutes } from './routes/userDataRoutes.js';
 import { registerStudioAdvancedRoutes } from './routes/studioRoutes.js';
@@ -26,9 +24,24 @@ import { registerWatchPartyRoutes } from './routes/watchPartyRoutes.js';
 import { remoteGuardMiddleware } from './services/remoteService.js';
 import { attachWatchPartyWebSocket } from './services/watchPartyService.js';
 
-// Set native binary paths
-ffmpeg.setFfmpegPath(ffmpegStatic);
-ffmpeg.setFfprobePath(ffprobeInstaller.path);
+// Resolve native binary paths safely (falls back to system ffmpeg/ffprobe in Docker/cloud)
+let ffmpegStatic = null;
+try {
+  const ffMod = await import('ffmpeg-static');
+  if (ffMod.default) {
+    ffmpegStatic = ffMod.default;
+    ffmpeg.setFfmpegPath(ffmpegStatic);
+  }
+} catch {
+  console.log('ℹ️ Using system ffmpeg from PATH');
+}
+try {
+  const fpMod = await import('@ffprobe-installer/ffprobe');
+  const fpPath = fpMod.default?.path || fpMod.path;
+  if (fpPath) ffmpeg.setFfprobePath(fpPath);
+} catch {
+  console.log('ℹ️ Using system ffprobe from PATH');
+}
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -1410,7 +1423,7 @@ async function tryTurboHttpDownload(downloadUrl, { title = '', referer = '' } = 
         const opts = {
           output: outputString,
           yesPlaylist: true,
-          ffmpegLocation: ffmpegStatic,
+          ...(ffmpegStatic ? { ffmpegLocation: ffmpegStatic } : {}),
           noWarnings: true,
           retries: 3,
           fragmentRetries: 3,
