@@ -410,7 +410,8 @@ function buildIsaiSelectionItems($, baseUrl, sourceUrl, fallbackQuality = 'Optio
 
     const sizeInfo = extractSizeInfoFromText(rowText);
     const hits = extractHitsFromText(rowText);
-    const isFolder = !isDirectDownloadLikeUrl(fileUrl) && !/download server/i.test(label) && !sizeInfo.sizeLabel;
+    const isDownloadEndpoint = /\/download\/(?:page|view|file|\d+)/i.test(fileUrl) || /download server/i.test(label);
+    const isFolder = !isDirectDownloadLikeUrl(fileUrl) && !isDownloadEndpoint && !sizeInfo.sizeLabel;
 
     seen.add(fileUrl);
     items.push({
@@ -2184,7 +2185,8 @@ async function inspectAndAutoResolveFolders(url, depth = 0, visited = new Set())
       if (item.isFolder) {
         // Recursively inspect folder
         const subPage = await inspectAndAutoResolveFolders(item.fileUrl, depth + 1, visited);
-        if (subPage) {
+        const subItemsCount = (subPage?.qualities || []).reduce((acc, g) => acc + (g.items?.length || 0), 0);
+        if (subPage && subItemsCount > 0) {
           for (const subGroup of subPage.qualities) {
             for (const subItem of subGroup.items) {
               let name = subItem.name;
@@ -2207,6 +2209,8 @@ async function inspectAndAutoResolveFolders(url, depth = 0, visited = new Set())
               });
             }
           }
+        } else {
+          resolvedItems.push({ ...item, isFolder: false });
         }
       } else {
         resolvedItems.push(item);
