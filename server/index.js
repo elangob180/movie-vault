@@ -192,8 +192,9 @@ function isDirectDownloadLikeUrl(value) {
 function isIsaiSelectionUrl(value) {
   if (!value) return false;
   if (typeof value === 'string' && value.startsWith('magnet:')) return true;
+  if (typeof value === 'string' && (value.trim() === '#' || value.includes('#'))) return false;
   const parsed = getParsedUrl(value);
-  if (!parsed) return false;
+  if (!parsed || parsed.hash) return false;
 
   const hostname = parsed.hostname.toLowerCase();
   const pathname = parsed.pathname.toLowerCase();
@@ -399,11 +400,13 @@ function buildIsaiSelectionItems($, baseUrl, sourceUrl, fallbackQuality = 'Optio
   const items = [];
 
   $('a[href]').each((_, element) => {
-    const href = $(element).attr('href');
+    const href = String($(element).attr('href') || '').trim();
+    if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+    const anchorText = cleanText($(element).text());
+    if (/^(sms|facebook|twitter|whatsapp|telegram(?:\s+update\s+page)?|share|home|isai(?:dub|mini)\s+home|contact\s+us|dmca(?:\s+policy)?)$/i.test(anchorText)) return;
     const fileUrl = toAbsoluteUrl(baseUrl, href);
     if (!fileUrl || seen.has(fileUrl) || !isIsaiSelectionUrl(fileUrl)) return;
 
-    const anchorText = cleanText($(element).text());
     const rowText = getLinkContextText($, element);
     const label = buildSelectionItemLabel(anchorText, rowText, fileUrl);
     if (!label) return;
@@ -477,7 +480,9 @@ async function inspectIsaiminiPage(url) {
 
     if (!currentQuality || element.tagName !== 'a') continue;
 
-    const href = $element.attr('href');
+    const href = String($element.attr('href') || '').trim();
+    if (!href || href.startsWith('#') || href.startsWith('javascript:')) continue;
+    if (/^(sms|facebook|twitter|whatsapp|telegram(?:\s+update\s+page)?|share|home|isai(?:dub|mini)\s+home|contact\s+us|dmca(?:\s+policy)?)$/i.test(text)) continue;
     const fileUrl = toAbsoluteUrl(url, href);
     if (!fileUrl || !isIsaiSelectionUrl(fileUrl)) continue;
 
@@ -4796,6 +4801,84 @@ app.get('/api/direct-browser-download', async (req, res) => {
       } catch {}
     }
 
+    const trackStreamProgress = (stream, outName, totalBytes = 0) => {
+      const startTime = Date.now();
+      let downloadedBytes = 0;
+      let lastReportAt = 0;
+      const dlId = `direct-${Date.now()}`;
+      currentDownload = {
+        id: dlId,
+        sourceUrl: rawUrl,
+        requestedUrl: rawUrl,
+        resolvedUrl: targetUrl,
+        referer,
+        title: outName,
+        thumbnail: '',
+        selectedItem: null,
+        selectedQuality: '',
+        downloadMode: mode,
+        status: 'downloading',
+        message: `Streaming ${outName} directly to your browser...`,
+        percent: 0,
+        totalBytes: totalBytes || 0,
+        totalLabel: totalBytes ? formatBytes(totalBytes) : '—',
+        downloadedBytes: 0,
+        downloadedLabel: '0 B',
+        speedLabel: '—',
+        etaLabel: '—',
+        outputPath: `Browser Downloads/${outName}`,
+        filePath: `Browser Downloads/${outName}`,
+        fileName: outName,
+        error: '',
+        startedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        isDirectStream: true,
+        canStop: false,
+        canResume: false,
+      };
+      broadcastDownloadState();
+      broadcastProgress({ type: 'download_progress', message: `⬇ Started direct browser download: ${outName}${totalBytes ? ` (${formatBytes(totalBytes)})` : ''}` });
+
+      stream.on('data', (chunk) => {
+        downloadedBytes += chunk.length;
+        const now = Date.now();
+        if (now - lastReportAt >= 1000) {
+          lastReportAt = now;
+          const elapsedSec = Math.max(0.2, (now - startTime) / 1000);
+          const speedBps = downloadedBytes / elapsedSec;
+          const speedLabel = `${formatBytes(speedBps)}/s`;
+          const percent = totalBytes > 0 ? Math.min(99.9, Math.round((downloadedBytes / totalBytes) * 1000) / 10) : 0;
+          const etaSec = totalBytes > 0 && speedBps > 0 ? Math.round((totalBytes - downloadedBytes) / speedBps) : 0;
+          const etaLabel = etaSec > 0 ? new Date(etaSec * 1000).toISOString().substr(11, 8).replace(/^00:/, '') : '—';
+          updateDownloadState({
+            status: 'downloading',
+            percent,
+            downloadedBytes,
+            downloadedLabel: formatBytes(downloadedBytes),
+            speedLabel,
+            etaLabel,
+            message: totalBytes > 0
+              ? `${percent}% — ${formatBytes(downloadedBytes)} of ${formatBytes(totalBytes)} at ${speedLabel} · ETA ${etaLabel}`
+              : `${formatBytes(downloadedBytes)} downloaded at ${speedLabel}`,
+          });
+          broadcastProgress({ type: 'download_progress_pct', percent, message: `[browser-stream] ${percent ? `${percent}% · ` : ''}${formatBytes(downloadedBytes)}${totalBytes ? ` / ${formatBytes(totalBytes)}` : ''} · ${speedLabel}` });
+        }
+      });
+
+      res.on('finish', () => {
+        updateDownloadState({
+          status: 'completed',
+          percent: 100,
+          downloadedBytes: totalBytes || downloadedBytes,
+          downloadedLabel: formatBytes(totalBytes || downloadedBytes),
+          speedLabel: '',
+          etaLabel: '',
+          message: `✅ Saved directly to Browser Downloads: ${outName}`,
+        });
+        broadcastProgress({ type: 'download_done', message: `✅ Browser download complete: ${outName}` });
+      });
+    };
+
     if (isDirectDownloadLikeUrl(targetUrl) && mode !== 'video_no_audio') {
       const upstream = await axios({
         method: 'GET',
@@ -4814,9 +4897,11 @@ app.get('/api/direct-browser-download', async (req, res) => {
       const isMediaExt = /\.(mp4|mkv|webm|avi|mov|mp3|m4a|aac|flac|ogg)$/i.test(urlName);
       const ext = isMediaExt ? path.extname(urlName) : (mode === 'audio' ? '.mp3' : '.mp4');
       const outName = isMediaExt ? urlName : `${safeBase}${ext}`;
+      const totalBytes = parseInt(upstream.headers['content-length'] || '0', 10) || 0;
       res.setHeader('Content-Disposition', `attachment; filename="${outName.replace(/"/g, '')}"`);
       if (upstream.headers['content-type']) res.setHeader('Content-Type', upstream.headers['content-type']);
       if (upstream.headers['content-length']) res.setHeader('Content-Length', upstream.headers['content-length']);
+      trackStreamProgress(upstream.data, outName, totalBytes);
       upstream.data.pipe(res);
       req.on('close', () => { try { upstream.data.destroy(); } catch {} });
       return;
@@ -4846,6 +4931,7 @@ app.get('/api/direct-browser-download', async (req, res) => {
     if (referer) args.push('--referer', referer);
 
     const proc = spawn(ytdlpPath, args);
+    trackStreamProgress(proc.stdout, outName, 0);
     proc.stdout.pipe(res);
     proc.stderr.on('data', () => {});
     proc.on('error', (err) => {

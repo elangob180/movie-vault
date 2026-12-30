@@ -3054,7 +3054,7 @@ export default function App() {
         setDownloadState(next); setDownloading(isBusyStatus(next?.status)); setDownloadProgress(next?.percent || 0);
         if (['completed', 'paused', 'error'].includes(next?.status)) { fetchFiles(); fetchHistory(); }
         const dlPath = next?.filePath || next?.outputPath;
-        if (next?.status === 'completed' && next?.id && dlPath && autoSavedDownloadIdRef.current !== next.id) {
+        if (next?.status === 'completed' && next?.id && dlPath && !next?.isDirectStream && autoSavedDownloadIdRef.current !== next.id) {
           autoSavedDownloadIdRef.current = next.id;
           triggerBrowserDownload(getBrowserDownloadUrl(dlPath, true), next.fileName || '');
         }
@@ -3179,6 +3179,7 @@ export default function App() {
     const isMagnet = /^magnet:/i.test(String(url || '').trim());
     const hasMagnetItem = items.some(it => /^magnet:/i.test(String(it.fileUrl || it.url || '').trim()));
     if (!isMagnet && !hasMagnetItem && items.length > 0) {
+      setDownloading(true); setDownloadProgress(0);
       items.forEach((it, idx) => {
         const target = it.fileUrl || it.url;
         if (!target) return;
@@ -3190,6 +3191,7 @@ export default function App() {
       return;
     }
     if (!isMagnet && /^https?:\/\//i.test(String(url || '').trim())) {
+      setDownloading(true); setDownloadProgress(0);
       triggerBrowserDownload(getDirectBrowserDownloadUrl(url.trim(), dm, downloadOptions?.title || ''));
       setLogs(prev => [...prev, { text: '⬇ Streaming directly to your browser Downloads folder (not saved on server).', type: 'download_done', time: new Date().toLocaleTimeString() }]);
       return;
