@@ -20,7 +20,18 @@ const API = (
   import.meta.env.VITE_API_URL ||
   'http://127.0.0.1:3001'
 ).replace(/\/+$/, '');
-const getBrowserDownloadUrl = (filePath) => `${API}/api/download-file?path=${encodeURIComponent(filePath || '')}`;
+const getBrowserDownloadUrl = (filePath, cleanup = false) =>
+  `${API}/api/download-file?path=${encodeURIComponent(filePath || '')}${cleanup ? '&cleanup=1' : ''}`;
+const getDirectBrowserDownloadUrl = (url, mode = 'video', title = '') =>
+  `${API}/api/direct-browser-download?url=${encodeURIComponent(url || '')}&mode=${encodeURIComponent(mode || 'video')}&title=${encodeURIComponent(title || '')}`;
+const triggerBrowserDownload = (href, filename = '') => {
+  const a = document.createElement('a');
+  a.href = href;
+  if (filename) a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+};
 const CURRENT_YEAR = new Date().getFullYear();
 
 function getDynamicYearRange(minYear = 2012, includeOld = false) {
@@ -3045,12 +3056,7 @@ export default function App() {
         const dlPath = next?.filePath || next?.outputPath;
         if (next?.status === 'completed' && next?.id && dlPath && autoSavedDownloadIdRef.current !== next.id) {
           autoSavedDownloadIdRef.current = next.id;
-          const a = document.createElement('a');
-          a.href = getBrowserDownloadUrl(dlPath);
-          a.download = next.fileName || '';
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
+          triggerBrowserDownload(getBrowserDownloadUrl(dlPath, true), next.fileName || '');
         }
         return;
       }
@@ -3170,6 +3176,24 @@ export default function App() {
   const resetSelectionPicker = () => { setDownloadOptions(null); setSelectedQuality(''); setSelectedItemIds([]); };
 
   const startDownloadRequest = async ({ url, items = [], downloadMode: dm = 'video' }) => {
+    const isMagnet = /^magnet:/i.test(String(url || '').trim());
+    const hasMagnetItem = items.some(it => /^magnet:/i.test(String(it.fileUrl || it.url || '').trim()));
+    if (!isMagnet && !hasMagnetItem && items.length > 0) {
+      items.forEach((it, idx) => {
+        const target = it.fileUrl || it.url;
+        if (!target) return;
+        setTimeout(() => {
+          triggerBrowserDownload(getDirectBrowserDownloadUrl(target, dm, it.name || ''), it.name || '');
+        }, idx * 400);
+      });
+      setLogs(prev => [...prev, { text: `⬇ Streaming ${items.length} file(s) directly to your browser Downloads folder (not saved on server).`, type: 'download_done', time: new Date().toLocaleTimeString() }]);
+      return;
+    }
+    if (!isMagnet && /^https?:\/\//i.test(String(url || '').trim())) {
+      triggerBrowserDownload(getDirectBrowserDownloadUrl(url.trim(), dm, downloadOptions?.title || ''));
+      setLogs(prev => [...prev, { text: '⬇ Streaming directly to your browser Downloads folder (not saved on server).', type: 'download_done', time: new Date().toLocaleTimeString() }]);
+      return;
+    }
     setDownloading(true); setDownloadProgress(0); setLogs([]);
     const r = await fetch(`${API}/api/download-media`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, items, downloadMode: dm }) });
     const d = await r.json();
@@ -4100,15 +4124,6 @@ export default function App() {
                         </div>
                         <ProgressBar percent={Math.max(0, Math.min(100, activePercent || 0))} />
                         <div className="download-actions-row" style={{ marginTop: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                          {activeDownload.status === 'completed' && (activeDownload.filePath || activeDownload.outputPath) && (
-                            <a
-                              href={getBrowserDownloadUrl(activeDownload.filePath || activeDownload.outputPath)}
-                              download={activeDownload.fileName || undefined}
-                              className="btn btn-primary"
-                            >
-                              ⬇ Save to Device
-                            </a>
-                          )}
                           {activeDownload.canStop && <button className="btn btn-ghost" onClick={handleStopDownload}>⏹ Stop</button>}
                           {activeDownload.canResume && <button className="btn btn-primary" onClick={handleResumeDownload}>▶ Resume</button>}
                           {!cancelConfirm

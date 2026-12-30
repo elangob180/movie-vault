@@ -4735,6 +4735,7 @@ app.get('/api/files', (req, res) => {
 
 app.get('/api/download-file', (req, res) => {
   const reqPath = String(req.query.path || '').trim();
+  const cleanup = req.query.cleanup === '1';
   if (!reqPath) return res.status(400).json({ error: 'Missing path parameter' });
   const resolved = path.resolve(reqPath);
   const rel = path.relative(ROOT_DIR, resolved);
@@ -4744,7 +4745,101 @@ app.get('/api/download-file', (req, res) => {
   if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
     return res.status(404).json({ error: 'File not found' });
   }
-  return res.download(resolved, path.basename(resolved));
+  return res.download(resolved, path.basename(resolved), (err) => {
+    if (!err && cleanup) {
+      try { if (fs.existsSync(resolved)) fs.unlinkSync(resolved); } catch {}
+    }
+  });
+});
+
+app.get('/api/direct-browser-download', async (req, res) => {
+  const rawUrl = String(req.query.url || '').trim();
+  const mode = String(req.query.mode || 'video').trim();
+  const rawTitle = String(req.query.title || '').trim();
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+    return res.status(400).json({ error: 'Valid http(s) URL required' });
+  }
+
+  const safeBase = (rawTitle || 'CineVault_Media')
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120) || 'CineVault_Media';
+
+  try {
+    let targetUrl = rawUrl;
+    let referer = '';
+    if (!isDirectDownloadLikeUrl(rawUrl) && !isYouTubeUrl(rawUrl) && !/(instagram\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|tiktok\.com)/i.test(rawUrl)) {
+      try {
+        const resolved = await resolveIsaiminiDownload(rawUrl);
+        if (resolved?.downloadUrl) {
+          targetUrl = resolved.downloadUrl;
+          referer = resolved.referer || rawUrl;
+        }
+      } catch {}
+    }
+
+    if (isDirectDownloadLikeUrl(targetUrl) && mode !== 'video_no_audio') {
+      const upstream = await axios({
+        method: 'GET',
+        url: targetUrl,
+        responseType: 'stream',
+        timeout: 30000,
+        maxRedirects: 5,
+        headers: {
+          'User-Agent': USER_AGENT,
+          ...(referer ? { Referer: referer } : {}),
+        },
+      });
+      const urlName = (() => {
+        try { return path.basename(new URL(targetUrl).pathname); } catch { return ''; }
+      })();
+      const ext = path.extname(urlName) || (mode === 'audio' ? '.mp3' : '.mp4');
+      const outName = urlName && /\.[a-z0-9]{2,5}$/i.test(urlName) ? urlName : `${safeBase}${ext}`;
+      res.setHeader('Content-Disposition', `attachment; filename="${outName.replace(/"/g, '')}"`);
+      if (upstream.headers['content-type']) res.setHeader('Content-Type', upstream.headers['content-type']);
+      if (upstream.headers['content-length']) res.setHeader('Content-Length', upstream.headers['content-length']);
+      upstream.data.pipe(res);
+      req.on('close', () => { try { upstream.data.destroy(); } catch {} });
+      return;
+    }
+
+    const ytdlpPath = youtubedl.constants.YOUTUBE_DL_PATH;
+    const ext = mode === 'audio' ? 'm4a' : 'mp4';
+    const outName = `${safeBase}.${ext}`;
+    const formatExpr = mode === 'audio'
+      ? 'bestaudio[ext=m4a]/bestaudio/best'
+      : mode === 'video_no_audio'
+        ? 'bestvideo[ext=mp4]/bestvideo/best[ext=mp4]/best'
+        : 'best[ext=mp4][acodec!=none][vcodec!=none]/18/22/best';
+
+    res.setHeader('Content-Disposition', `attachment; filename="${outName.replace(/"/g, '')}"`);
+    res.setHeader('Content-Type', mode === 'audio' ? 'audio/mp4' : 'video/mp4');
+
+    const args = [
+      targetUrl,
+      '-f', formatExpr,
+      '-o', '-',
+      '--no-playlist',
+      '--no-part',
+      '--no-warnings',
+      '--user-agent', USER_AGENT,
+    ];
+    if (referer) args.push('--referer', referer);
+
+    const proc = spawn(ytdlpPath, args);
+    proc.stdout.pipe(res);
+    proc.stderr.on('data', () => {});
+    proc.on('error', (err) => {
+      if (!res.headersSent) res.status(500).json({ error: err.message });
+      else res.end();
+    });
+    req.on('close', () => {
+      try { proc.kill('SIGKILL'); } catch {}
+    });
+  } catch (err) {
+    if (!res.headersSent) res.status(500).json({ error: err.message || 'Direct download failed' });
+  }
 });
 
 app.get('/api/history', async (req, res) => {
