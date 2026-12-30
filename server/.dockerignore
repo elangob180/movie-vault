@@ -1,0 +1,9 @@
+node_modules
+downloads
+*.sqlite
+*.sqlite3
+*.db
+.env
+*.log
+cookies.txt
+tests
