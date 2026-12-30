@@ -4802,8 +4802,9 @@ app.get('/api/direct-browser-download', async (req, res) => {
       const urlName = (() => {
         try { return path.basename(new URL(targetUrl).pathname); } catch { return ''; }
       })();
-      const ext = path.extname(urlName) || (mode === 'audio' ? '.mp3' : '.mp4');
-      const outName = urlName && /\.[a-z0-9]{2,5}$/i.test(urlName) ? urlName : `${safeBase}${ext}`;
+      const isMediaExt = /\.(mp4|mkv|webm|avi|mov|mp3|m4a|aac|flac|ogg)$/i.test(urlName);
+      const ext = isMediaExt ? path.extname(urlName) : (mode === 'audio' ? '.mp3' : '.mp4');
+      const outName = isMediaExt ? urlName : `${safeBase}${ext}`;
       res.setHeader('Content-Disposition', `attachment; filename="${outName.replace(/"/g, '')}"`);
       if (upstream.headers['content-type']) res.setHeader('Content-Type', upstream.headers['content-type']);
       if (upstream.headers['content-length']) res.setHeader('Content-Length', upstream.headers['content-length']);
