@@ -39,6 +39,9 @@ jobs:
           VITE_API_URL: ${{ vars.VITE_API_URL || 'https://cinevault-backend-ljd8.onrender.com' }}
         run: npm run build
 
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
