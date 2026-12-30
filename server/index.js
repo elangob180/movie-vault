@@ -2176,9 +2176,9 @@ async function inspectAndAutoResolveFolders(url, depth = 0, visited = new Set())
                           pathname.includes('/search') ||
                           pathname.includes('/genre/');
 
-  // If this is a category list/titles page, do not auto-crawl
-  const isTitlesPage = selection.qualities.some(q => q.quality === 'Titles');
-  if (isTitlesPage && depth === 0) {
+  // Only skip auto-crawl on large category index pages (>12 titles); small collections (Duology/Trilogy/Series) resolve all movies
+  const titlesGroup = selection.qualities.find(q => q.quality === 'Titles');
+  if (titlesGroup && depth === 0 && (titlesGroup.items?.length || 0) > 12) {
     return selection;
   }
 
